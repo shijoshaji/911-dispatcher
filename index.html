@@ -1,0 +1,168 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>911 Dispatcher</title>
+<style>body{margin:0;font-family:system-ui,sans-serif;background:#0b1220;color:#e2e8f0}main{max-width:760px;margin:auto;padding:6px}canvas{width:100%;border-radius:10px;display:block}.card{background:#1e293b;border-radius:12px;padding:10px;margin:8px 0}button{font:inherit;border:0;border-radius:9px;padding:10px;margin:5px 4px 0 0;background:#334155;color:#fff}button.go{background:#2563eb}button:disabled{opacity:.4}#hud{display:flex;justify-content:space-between;font-size:.85rem}small{color:#94a3b8}p{margin:5px 0}.p1{border-left:5px solid #ef4444}
+#home{max-width:760px;margin:auto}
+#play:not([hidden]){display:flex;flex-direction:column;height:calc(100vh - 12px);height:calc(100dvh - 12px);gap:6px}
+#top{display:flex;flex-wrap:wrap;align-items:center;gap:4px}#top button{margin:0;padding:6px 10px}#hud{flex:1 1 200px;font-size:.75rem}
+#map{width:auto;max-width:100%;max-height:44vh;flex:none;align-self:center}
+#side{flex:1;min-height:0;overflow-y:auto}#side .card{margin:0 0 6px}#side button{padding:8px;margin:0 4px 5px 0}#side p{margin:3px 0}
+ .send{position:sticky;bottom:0;background:#1e293b;padding-top:5px}
+@media (min-width:800px){#map{width:min(100%,calc((100dvh - 80px)*1.25))}main{max-width:1280px}#play:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:auto minmax(0,1fr)}#top{grid-column:1/-1}#map{max-height:100%;justify-self:center;align-self:start}}
+#trailer:not([hidden]){position:fixed;inset:0;z-index:10;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center}#trailer video{width:100%;max-height:calc(100% - 80px)}
+</style><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#0b1220"></head><body><main><div id="trailer" hidden><video id="video" muted playsinline preload="none"></video><div><button id="vplay" class="go" hidden>▶ Play trailer</button><button id="vsound" class="go">🔊 Tap for sound</button><button id="vskip">Skip ⏭</button></div></div>
+<section id="home"><h2>🚨 911 Dispatcher</h2><small>A game only. In a real emergency, call your local emergency number.</small><p id="note" role="status"></p><div id="menu"></div><p><small>© 2026 shijoshaji.in. All rights reserved.</small></p></section>
+<section id="play" hidden><div id="top"><button id="quit">🏠 Home</button><button id="mute">🔊</button><button id="pause">⏸</button><div id="hud"></div></div>
+<canvas id="map" width="500" height="400"></canvas><div id="side"><div class="card" id="msg"></div><div id="tip"></div><div id="list"></div><div id="panel"></div><div id="crew"></div></div></section></main>
+<script>
+const ICON={police:"🚓",fire:"🚒",med:"🚑"},NAME={police:"Police",fire:"Fire",med:"Ambulance"},HQ={police:[75,75],fire:[375,75],med:[225,275]},PR={1:"🔴 Critical",2:"🟠 Urgent",3:"🟢 Routine"};
+// opening, what, who, units, priority, safety advice choices (first is right), prank
+const C=[
+["There's smoke everywhere!","The kitchen is on fire.","Everyone is still inside.",["fire"],1,["Get everyone out and stay out","Go back for valuables"]],
+["There's been a crash!","Two cars collided at the junction.","A driver is hurt and fuel is leaking.",["police","med","fire"],1,["Keep clear of the vehicles","Pull the driver out by the arms"]],
+["He just fell!","A man collapsed at the bus stop.","He is not responding.",["med"],1,["Stay with him and check his breathing","Give him water to drink"]],
+["Someone's at the shop next door.","A man is breaking the lock right now.","Nobody is inside.",["police"],2,["Stay out of sight and keep watching","Go and confront him"]],
+["There was a fight outside.","The attacker is still nearby.","My friend has a bleeding cut.",["police","med"],2,["Get somewhere safe and press on the cut","Chase the attacker"]],
+["My bike was taken!","A thief rode off on it.","I'm not hurt.",["police"],3,["Note down what you saw","Chase the thief in traffic"]],
+["Umm, a dragon is in my garden!","It's, like, totally breathing fire. *giggling*","My friend says... no, we're fine. *laughing*",[],3,["Hang up if it's safe","Keep watching"],true],
+["Come quick, it's huge!","The whole school is made of jelly! *snorting*","Nobody's hurt, hehe.",[],3,["Hang up if it's safe","Keep watching"],true]];
+const MORE=[[0,["My kid locked herself in the bathroom!","The door is jammed and a tap is running.","She is crying but not hurt.",["fire"],3,["Keep talking to her calmly","Break the glass beside her"]]],
+[0,["A scooter skidded outside!","The rider fell on the wet road.","His leg is badly hurt.",["med"],2,["Keep him still and watch for traffic","Help him stand and walk"]]],
+[0,["I think someone is following me.","A man has been behind me for ten minutes.","I'm not hurt, but I'm scared.",["police"],2,["Go into a busy, open place","Take a quiet shortcut home"]]],
+[0,["My grandfather feels strange.","He suddenly can't speak clearly.","One side of his face is drooping.",["med"],1,["Note the time it started and stay with him","Let him sleep it off"]]],
+[0,["Aliens parked on my roof!","They're asking for, um, pizza. *snicker*","Everyone's fine. *laughing*",[],3,["Hang up if it's safe","Keep watching"],true]],
+[3000,["It smells like gas in our building!","A pipe is hissing in the basement.","Two neighbours feel dizzy.",["fire","med"],1,["Leave now without touching any switches","Light a match to find the leak"]]],
+[3000,["A tree came down!","It is blocking the whole road.","A driver is trapped but talking.",["fire","police","med"],1,["Stay back from any fallen wires","Climb on the tree to reach him"]]],
+[10000,["The lift is stuck!","Five people are trapped between floors.","One person is fainting.",["fire","med"],1,["Wait inside and use the lift alarm","Force the doors and climb out"]]],
+[25000,["There's a stampede at the concert!","People are pushing at the gate.","Several people are hurt.",["police","med","fire"],1,["Move to the side, away from the crush","Push towards the gate"]]]];
+const MOOD=["","","Hello? Hello! ","Sorry to bother you. ","Oh no, oh no. ","Okay, listen. "];
+const STORY=[{title:"1: The first spark",clue:"Clue: a red scooter was seen leaving.",calls:[["The old warehouse is smoking!","A fire started near the back gate.","A guard is coughing.",["fire","med"],1,["Stay low and get out","Go back for your things"]],["I saw someone run off.","A person left on a red scooter.","Nobody is hurt.",["police"],2,["Describe what you saw from a safe spot","Chase the scooter"]]]},
+{title:"2: A pattern",clue:"Clue: both fires started just after a fuel can went missing from the garage.",calls:[["A bin is on fire behind the garage!","Flames are close to the garage wall.","Everyone is outside.",["fire"],1,["Keep everyone well back","Move the burning bin"]],["Our fuel can has been stolen.","It vanished from the garage today.","No one is hurt.",["police"],3,["Don't touch the shelf, keep the evidence","Search for the thief yourself"]]]},
+{title:"3: Caught",clue:"Case closed: police found the fuel can in the red scooter's box.",calls:[["The red scooter is here again!","The rider is carrying a can into a shed.","Someone may be inside the shed.",["police","fire","med"],1,["Stay hidden and keep away","Confront the rider"]]]}];
+const GOALS=[["No wasted units",()=>!s.wasted],["No failed calls",()=>!s.failed],["Reach a 5 streak",()=>s.bestStreak>=5]];
+const AD=["12th Cross","Lake Road","Temple Street","Market Lane","Station Road"];
+const UP=[["police","Extra police car",500],["fire","Extra fire truck",600],["med","Extra ambulance",600],["speed","Faster vehicles",700],["base","Second base for all services",1200]];
+const BLR=["Silk Board","Majestic","Indiranagar","Koramangala","Whitefield","Jayanagar","Hebbal","Marathahalli"];
+const HOSP=[[175,175],[375,275]];
+const WX={clear:"🌤 Clear",rain:"🌧 Rain",heat:"🔥 Heat"};
+const RANKS=[[0,"Trainee"],[3000,"Dispatcher"],[10000,"Senior Dispatcher"],[25000,"Supervisor"],[50000,"Chief Dispatcher"]];
+const rank=()=>RANKS.filter(r=>(save.total||0)>=r[0]).pop()[1];
+const BADGES={prank:"No prank fooled me",perfect:"Perfect shift",major:"Major incident hero",monsoon:"Monsoon master",advice:"Calm voice"};
+const seeded=a=>()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const today=()=>{const d=new Date();return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate()};
+const open_=()=>s.mode==="daily"||(save.total||0)>=10000;
+const place=r=>({x:25+50*(r()*(open_()?10:8)|0),y:25+50*(r()*(open_()?8:6)|0)});
+const rnd=n=>(s.envR||Math.random)()*n|0,spot=()=>({x:25+50*rnd(10),y:25+50*rnd(8)});
+const $=i=>document.getElementById(i),g=$("map").getContext("2d");
+let save={money:0,shift:1,best:0,own:{police:2,fire:2,med:2,speed:0,base:0}};
+try{save=Object.assign(save,JSON.parse(localStorage.d911||"{}"))}catch(e){}
+const store=()=>{try{localStorage.d911=JSON.stringify(save)}catch(e){}};
+let s,t,on=false,mute=false,ac;
+const night=()=>s&&s.level%2===0;
+function beep(f,d,delay=0){if(mute||!ac)return;const o=ac.createOscillator(),v=ac.createGain();o.frequency.value=f;v.gain.value=.06;o.connect(v);v.connect(ac.destination);o.start(ac.currentTime+delay);o.stop(ac.currentTime+delay+d)}
+const ring=()=>{beep(880,.15);beep(880,.15,.25)},siren=()=>[0,1,2,3].forEach(i=>beep(i%2?960:700,.2,i*.2));
+function say(x){if(mute||typeof speechSynthesis==="undefined")return;speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(x.replace(/\*.*?\*/g,"")))}
+const msg=x=>{$("msg").textContent=x;if(!on)$("note").textContent=x};
+const screen=name=>{$("home").hidden=name!=="home";$("play").hidden=name!=="play";if(typeof scrollTo==="function")scrollTo(0,0)};
+const road=v=>25+50*Math.round((v-25)/50);
+function units(mode){const own=mode==="daily"?{police:2,fire:2,med:2,base:0}:save.own;return Object.keys(ICON).flatMap(k=>Array.from({length:own[k]},(_,n)=>{const h=own.base&&n%2?[500-HQ[k][0],400-HQ[k][1]]:HQ[k];return{k,n,h,x:h[0],y:h[1],job:null,state:"free",wait:0,path:[],tired:0}})).concat({k:"med",n:1,heli:true,h:[475,375],x:475,y:375,job:null,state:"free",wait:0,path:[],tired:0}).concat(mode==="daily"||(save.total||0)>=25000?[{k:"med",n:2,bike:true,h:HQ.med,x:HQ.med[0],y:HQ.med[1],job:null,state:"free",wait:0,path:[],tired:0}]:[])}
+function pick(r){const all=C.concat(MORE.filter(m=>s.mode==="daily"||(save.total||0)>=m[0]).map(m=>m[1])),w=all.map(c=>s.wx==="heat"&&c[3].includes("fire")?2.5:s.wx==="rain"&&c[1].includes("collided")?3:c[6]?.5:night()&&c[3].includes("police")?2:!night()&&c[3].includes("med")?1.6:1);let n=r()*w.reduce((a,b)=>a+b);const d=all[w.findIndex(x=>(n-=x)<0)];return[MOOD[r()*MOOD.length|0]+d[0],...d.slice(1)]}
+function add(def,extra){const r=extra&&extra.follow?Math.random:s.callR||Math.random,[open,what,who,need,pr,adv,prank]=def||pick(r),max={1:40,2:50,3:60}[pr]-Math.min(10,s.level);
+s.calls.push({id:++s.id,open,what,who,need:[...need],pr,adv,prank,flip:r()<.5,...place(r),addr:(s.blr?BLR:AD)[r()*(s.blr?BLR:AD).length|0],left:max,max,age:0,asked:{},there:{},sent:0,trucks:1,calm:r()<.4,spread:false,...extra});ring();msg("📞 New call #"+s.id);list()}
+function major(){const flood=s.wx==="rain"||s.blr,n=flood?"Flood":"Building collapse",safe=["Move to a safe, high and open spot","Go back inside"];s.majorLeft=3;
+for(const [w,need,pr] of [[flood?"Water is entering homes.":"Part of a building fell.",["fire"],1],["People are injured nearby.",["med"],1],["Crowds are blocking the road.",["police"],2]])add([n+"! Send help!",w,"People are at risk.",need,pr,safe],{major:true,left:75,max:75});msg(`🚨 MAJOR INCIDENT: ${n}. 3 linked calls.`)}
+function crew(){$("crew").innerHTML=!on?"":`<div class="card"><b>Crews</b> <small>tired crews drive slower</small><br>${s.units.map((u,i)=>`<button data-r="${i}" ${u.state==="free"&&u.tired>0?"":"disabled"}>${u.heli?"🚁":u.bike?"🏍":ICON[u.k]} ${Math.round(u.tired)}% ${u.state==="rest"?"resting":"☕"}</button>`).join("")}</div>`}
+function list(){$("list").innerHTML=[...s.calls].map(c=>`<button data-c="${c.id}">📞 #${c.id}${c.asked.what?" "+PR[c.pr].split(" ")[0]:""}</button>`).join("");panel()}
+function panel(){const c=s.calls.find(c=>c.id===s.sel);if(!c){$("panel").innerHTML="";return}
+const q=(k,label,ans)=>c.asked[k]?`<p>${ans}</p>`:`<button data-q="${k}">${label}</button>`;
+let h=`<div class="card ${c.asked.what&&c.pr===1?"p1":""}"><b>Call #${c.id}</b> ${c.asked.what?PR[c.pr]:""} <span id="left"></span><p>“${c.open}”</p>`;
+if(c.calm)h+=`<p><i>The caller is panicking.</i></p><button data-q="calm">Calm the caller</button>`;
+else{h+=q("addr","Ask address",`📍 ${c.addr} (now on map)`)+q("what","What happened?",`“${c.what}”`)+q("who","Anyone hurt or in danger?",`“${c.who}”`);
+if(c.asked.what&&!c.asked.adv){const o=c.adv.map((a,i)=>`<button data-a="${i}">💬 ${a}</button>`);if(c.flip)o.reverse();h+="<p>Safety advice:</p>"+o.join("")}}
+if(c.spread)h+=`<p>🔥 The fire has spread! 2 fire trucks needed.</p>`;
+h+=`<div class="send">${Object.keys(ICON).map(k=>`<button class="go" data-u="${k}">${ICON[k]} ${NAME[k]}</button>`).join("")}<button class="go" data-heli="1">🚁 Medevac</button><button data-h="1">🚫 Prank, hang up</button></div></div>`;$("panel").innerHTML=h;refresh()}
+function refresh(){const c=s.calls.find(c=>c.id===s.sel);if(c&&$("left"))$("left").textContent=`⏱ ${Math.ceil(c.left)}s`;
+extras();for(const b of document.querySelectorAll("[data-u]"))b.disabled=!on||!c||!c.asked.addr||!s.units.some(u=>!u.heli&&u.k===b.dataset.u&&u.state==="free");
+$("hud").innerHTML=`${rank()} · ${s.blr?"Bangalore":"Classic"} · ${WX[s.wx]}<br>${s.mode==="career"?"Shift "+s.level:s.mode} ${night()?"🌙":"☀️"} · ⭐${s.score} · 💰${save.money} · ❤️${s.trust}% · ⏳${Math.max(0,Math.ceil(s.time))}s<br>${Object.keys(ICON).map(k=>ICON[k]+" "+s.units.filter(u=>u.k===k&&u.state==="free").length).join("  ")} · 🏥 beds ${s.beds.map(b=>2-b.length).join("/")}`}
+function extras(){const d=s.units.find(u=>u.heli),c=s.calls.find(c=>c.id===s.sel),b=document.querySelector("[data-heli]");if(b){b.disabled=!on||!c||!c.asked.addr||d.state!=="free";b.textContent="🚁 Medevac"+(d.state==="charge"?` ${Math.ceil(d.wait)}s`:"")}}
+function draw(){g.fillStyle=night()?"#070c18":"#27406b";g.fillRect(0,0,500,400);g.strokeStyle=night()?"#26334f":"#5b74a3";g.lineWidth=8;for(let i=25;i<500;i+=50){g.beginPath();g.moveTo(i,0);g.lineTo(i,400);g.moveTo(0,i);g.lineTo(500,i);g.stroke()}
+g.textAlign="center";g.textBaseline="middle";g.fillStyle="#38bdf866";for(const f of s.floods)g.fillRect(f.x-25,f.y-25,50,50);g.font="18px sans-serif";g.fillStyle="#fff";for(const [x,y] of HOSP)g.fillText("🏥",x,y);for(const j of s.jams){g.fillStyle="#f59e0baa";g.fillRect(j.x-22,j.y-22,44,44);g.font="14px sans-serif";g.fillStyle="#fff";g.fillText(s.blr?"🛺🛺🚌":"🚗🚕🚌",j.x,j.y)}
+g.font="11px sans-serif";g.fillStyle="#fff";for(const u of s.units)if(!u.heli)g.fillText(NAME[u.k]+" base",u.h[0],u.h[1]+18);
+for(const c of s.calls)if(c.asked.addr){g.fillStyle=c.id===s.sel?"#facc15":"#ef4444";g.beginPath();g.arc(c.x,c.y,(c.spread?17:11)+Math.sin(s.time*6)*2,0,7);g.fill();g.fillStyle="#000";g.fillText(c.id,c.x,c.y)}
+const COL={police:"#60a5fa",fire:"#fb923c",med:"#4ade80"};g.lineWidth=3;g.lineCap="round";g.lineJoin="round";for(const u of s.units)if(u.path.length&&["going","hosp","back"].includes(u.state)){g.strokeStyle=COL[u.k];g.setLineDash(u.state==="back"?[3,6]:u.heli?[10,6]:[]);g.beginPath();g.moveTo(u.x,u.y);for(const [x,y] of u.heli?u.path.slice(-1):u.path)g.lineTo(x,y);g.stroke()}g.setLineDash([]);
+g.font="19px sans-serif";g.fillStyle="#fff";for(const u of s.units)g.fillText(u.heli?"🚁":u.bike?"🏍":ICON[u.k],u.x+(u.n%3-1)*9,u.y);overlay()}
+function _q(){const k=[100,112,112,112,116,100,112,120,112,114,57,113,119].map((n,i)=>String.fromCharCode(n^23+i%5)).join("");g.save();g.font="bold 13px sans-serif";g.textAlign="left";g.textBaseline="bottom";g.globalAlpha=.45;g.fillStyle="#000";g.fillText(k,9,395);g.fillStyle="#fff";g.fillText(k,8,394);g.restore()}
+function overlay(){if(!open_()){g.fillStyle="#0008";g.fillRect(400,0,100,300);g.fillRect(0,300,500,100);g.fillStyle="#fff";g.font="12px sans-serif";g.fillText("🔒 Outskirts: Senior Dispatcher",250,312)}if(s.wx==="rain")g.fillText("🌧",20,12);g.font="bold 15px sans-serif";for(const f of s.floats){g.fillStyle=f.color;g.fillText(f.text,f.x,f.y-(20-f.life))}if(s.streak>1){g.fillStyle="#fde047";g.fillText("🔥 Streak "+s.streak,440,14)}_q()}
+// drive along streets: onto a cross street, across, then to the destination
+const route=(u,x,y)=>[[road(u.x),u.y],[road(u.x),road(u.y)],[x,road(u.y)],[x,y]];
+function drive(u){if(u.heli){const [x,y]=u.path[u.path.length-1],d=Math.hypot(x-u.x,y-u.y);if(d>13){u.x+=(x-u.x)/d*13;u.y+=(y-u.y)/d*13;return false}u.x=x;u.y=y;u.path=[];return true}let v=(save.own.speed&&s.mode!=="daily"?13:9.5)*(u.bike?1.4:1)*(s.wx==="rain"?.75:1)*(u.tired>=75?.6:1);if(s.floods.some(f=>Math.abs(f.x-u.x)<28&&Math.abs(f.y-u.y)<28))v*=.5;if(s.jams.some(j=>Math.hypot(j.x-u.x,j.y-u.y)<30))v*=.35;while(u.path.length){const [x,y]=u.path[0],d=Math.hypot(x-u.x,y-u.y);if(d>v){u.x+=(x-u.x)/d*v;u.y+=(y-u.y)/d*v;return false}u.x=x;u.y=y;v-=d;u.path.shift()}return true}
+const goHome=u=>{u.state="back";u.path=route(u,...u.h)};
+function close(c,ok,why){c.ok=ok;if(!ok&&!c.prank&&!c.follow&&c.pr>1)s.later.push({t:15,c});if(c.major&&ok&&--s.majorLeft===0){s.score+=500;award("major")}if(c.prank)ok?s.pranks++:s.fooled++;s.calls=s.calls.filter(x=>x!==c);
+if(ok){s.streak++;s.bestStreak=Math.max(s.bestStreak,s.streak);const mult=1+.25*Math.min(8,s.streak-1),closeCall=!c.prank&&c.left<10?150:0,pts=Math.round(((4-c.pr)*100+Math.round(c.left)*2)*mult)+closeCall;s.score+=pts;s.done++;s.times.push(c.age);msg((why||`✅ #${c.id} resolved`)+` +${pts}${s.streak>1?` (🔥${s.streak} streak ×${mult})`:""}${closeCall?" 😅 Close call!":""}`);pop("+"+pts,c.x,c.y);if(c.need.includes("med"))pop("❤️ Life saved!",c.x,c.y-18,"#4ade80");else if(c.prank)pop("🕵️ Prank spotted!",c.x,c.y-18);if(closeCall)pop("😅 Close call +150",c.x,c.y-36);[784,988,1319].forEach((f,i)=>beep(f,.12,i*.1))}else{s.streak=0;pop("Streak lost",c.x,c.y,"#f87171");s.failed++;s.trust-={1:25,2:15,3:10}[c.pr];s.errors.push(`#${c.id}: ${why}`);msg(`❌ #${c.id}: ${why}`);beep(200,.4)}
+if(s.sel===c.id)s.sel=0;list()}
+const pop=(text,x,y,color="#fde047")=>s.floats.push({text,x:Math.max(60,Math.min(440,x)),y,color,life:20});
+const award=k=>{save.badges=save.badges||{};save.badges[k]=1};
+const met=c=>c.need.every(k=>(c.there[k]||0)>=(k==="fire"?c.trucks:1));
+function tick(){if(s.paused)return;
+for(const b of s.beds){for(let i=b.length;i--;)if((b[i]-=.1)<=0)b.splice(i,1)}
+for(const f of [...s.later])if((f.t-=.1)<=0){s.later.splice(s.later.indexOf(f),1);add(["I called before. It's much worse now!",f.c.what+" Now someone is badly hurt.","Yes, someone needs medical help.",[...new Set([...f.c.need,"med"])],1,f.c.adv],{follow:true,addr:f.c.addr,x:f.c.x,y:f.c.y,calm:false});msg(`🔁 Repeat caller from ${f.c.addr}: it got worse`)}
+for(const f of s.floats)f.life--;s.floats=s.floats.filter(f=>f.life>0);
+if((s.mode==="career"||s.mode==="daily")&&!s.majorDone&&s.time<90){s.majorDone=true;major()}
+s.time-=.1;s.next-=.1;s.jamT-=.1;if(s.jamT<=0){s.jams=Array.from({length:s.tutorial?0:s.blr?(s.time<100&&s.time>50?5:3):2},spot);s.floods=!s.tutorial&&s.blr&&s.wx==="rain"?[spot(),spot(),spot()]:[];s.jamT=20}
+if(s.tutorial){if(!s.id)add(C[2],{calm:false,left:600,max:600});if(s.id&&!s.calls.length){s.time=0}}else if(s.mode==="story"){if(s.queue.length&&s.next<=0&&s.calls.length<2){add(s.queue.shift(),{calm:false,prank:false,left:80,max:80});s.next=10}if(!s.queue.length&&!s.calls.length)s.time=0}
+else if(s.mode==="quick"){if(s.next<=0&&s.calls.length<3&&s.time>15){add();s.next=9}}
+else if(s.next<=0&&(s.mode==="daily"||s.calls.length<4)&&s.time>30){add();s.next=Math.max(7,14-s.level)}
+for(const u of s.units){if(u.state==="going"){if(!s.calls.includes(u.job))goHome(u);else if(drive(u)){u.state="scene";u.job.there[u.k]=(u.job.there[u.k]||0)+1;u.wait=4;if(!u.heli)u.tired=Math.min(100,u.tired+25)}}
+else if(u.state==="scene"){if(!s.calls.includes(u.job)&&(u.wait-=.1)<=0){if(u.k==="med"&&u.job.ok&&u.job.need.includes("med")){const i=[0,1].filter(i=>s.beds[i].length+s.units.filter(v=>v.state==="hosp"&&v.bed===i).length<2).sort((a,b)=>Math.hypot(HOSP[a][0]-u.x,HOSP[a][1]-u.y)-Math.hypot(HOSP[b][0]-u.x,HOSP[b][1]-u.y))[0];if(i!==undefined){u.state="hosp";u.bed=i;u.path=route(u,...HOSP[i])}}else goHome(u)}}
+else if(u.state==="hosp"){if(drive(u)){s.beds[u.bed].push(25);goHome(u)}}
+else if(u.state==="back"){if(drive(u)){u.state=u.heli?"charge":"free";u.wait=30}}
+else if(u.state==="charge"){if((u.wait-=.1)<=0)u.state="free"}
+else if(u.state==="rest"){u.tired=Math.max(0,u.tired-1);if(!u.tired)u.state="free"}
+else u.tired=Math.max(0,u.tired-.05)}
+for(const c of [...s.calls]){c.left-=.1;c.age+=.1;
+if(!c.spread&&c.need.includes("fire")&&c.age>18&&!c.there.fire){c.spread=true;c.trucks=2;c.left+=10;msg(`🔥 Fire at call #${c.id} is spreading!`);siren();if(c.id===s.sel)panel()}
+if(c.need.length&&met(c))close(c,true);else if(c.left<=0){if(c.prank&&!c.sent)close(c,true,`#${c.id} was a prank. The caller hung up.`);else close(c,false,"Timed out. Needed "+(c.need.map(k=>NAME[k]).join(", ")||"no units"))}}
+draw();refresh();s.beat++;if(s.beat%10===0)crew();tutor();if(s.trust<=0||(s.time<=0&&!s.calls.length))end()}
+function tutor(){if(!s.tutorial){$("tip").innerHTML="";return}const c=s.calls[0];if(!c)return;const step=s.sel!==c.id?"Tap 📞 #1 to answer the call.":!c.asked.addr?"Ask for the address.":!c.asked.what?"Ask what happened.":!c.asked.adv?"Give the safe advice.":!c.sent?"Send an ambulance.":"Watch it drive to the scene.";const x="🎓 "+step;if($("tip").textContent!==x)$("tip").textContent=x}
+function end(){on=false;clearInterval(t);$("tip").textContent="";if(s.tutorial){save.taught=1;store();s.calls=[];s.sel=0;list();crew();msg("🎓 Tutorial complete! Start your real shift.");menu();return}const won=s.trust>0&&(s.mode!=="story"||!s.failed),got=GOALS.map(g=>won&&g[1]()),stars=got.filter(Boolean).length,m=s.mode,pay=m==="daily"?0:Math.round(s.score/2),before=rank();
+save.money+=pay;if(m!=="daily")save.total=(save.total||0)+s.score;
+let record;if(m==="quick"){record=s.score>(save.quick||0);save.quick=Math.max(save.quick||0,s.score)}else if(m==="daily"){if(!save.daily||save.daily.date!==s.date)save.daily={date:s.date,score:0};record=s.score>save.daily.score;save.daily.score=Math.max(save.daily.score,s.score)}else if(m==="career"){save.best=Math.max(save.best,s.score);save.stars=save.stars||{};save.stars[s.level]=Math.max(save.stars[s.level]||0,stars)}
+if(m==="career"){if(won){if(s.pranks&&!s.fooled)award("prank");if(!s.failed&&!s.wasted)award("perfect");if(s.wx==="rain")award("monsoon");if(s.level===save.shift)save.shift++}}if(s.advice>=5)award("advice");
+let note="";if(m==="story"&&won){note=`<p>🔎 ${STORY[s.chapter].clue}</p>`;save.chapter=(s.chapter+1)%STORY.length}
+if(rank()!==before)note+=`<p>🎉 Promoted to ${rank()}! New content unlocked.</p>`;store();
+const avg=s.times.length?Math.round(s.times.reduce((a,b)=>a+b)/s.times.length)+"s":"-",title={career:"Shift "+s.level,quick:"Quick mode",daily:"Daily challenge "+s.date,story:"Story "+(m==="story"?STORY[s.chapter].title:"")}[m];
+s.share=`🚨 911 Dispatcher · ${title}\nScore ${s.score} ${"⭐".repeat(stars)}\nResolved ${s.done}, failed ${s.failed}, best streak ${s.bestStreak}`;const share=s.share,level=s.level;s.calls=[];s.sel=0;s.streak=0;s.floats=[];list();crew();draw();
+msg(won?"🏁 Complete!":m==="story"?"Case unsolved. Try this chapter again.":"Shift ended: the city lost trust.");
+menu(`<b>${title} report</b> ${record?"🏆 New best!":""}<p>${GOALS.map((g,i)=>(got[i]?"⭐ ":"☆ ")+g[0]).join("<br>")}</p><p>Score ${s.score}<br>Resolved ${s.done} · Failed ${s.failed}<br>Best streak ${s.bestStreak} · Wasted ${s.wasted}<br>Average resolve time ${avg}<br>Earned 💰${pay}</p>${note}${s.errors.map(e=>`<small>${e}</small><br>`).join("")}<button class="go" data-again="${m}" data-level="${level}">🔁 Play again</button><button data-share="1">📋 Copy score</button><textarea id="sharebox" rows="3" readonly style="width:100%;margin-top:6px">${share}</textarea>`);$("menu").share=share}
+function menu(top){screen("home");$("menu").top=top;$("menu").innerHTML=`<div class="card">${top||""}<p><b>Play</b><br><button class="go" data-start="1">Start shift ${save.shift} ${night()?"🌙 Night":"☀️ Day"}</button><br><button data-mode="quick">⚡ Quick 60s (best ${save.quick||0})</button><button data-mode="daily">📅 Daily (${save.daily&&save.daily.date===today()?save.daily.score:"not played"})</button><button data-mode="story">🔎 Story ${STORY[save.chapter||0].title}</button></p><p><small>Shift goals: ${GOALS.map(g=>g[0]).join(", ")}</small><br>${Object.entries(save.stars||{}).map(([n,v])=>`<button data-again="career" data-level="${n}">Shift ${n} ${"⭐".repeat(v)||"☆"}</button>`).slice(-4).join("")}</p>${(()=>{const t=save.total||0,n=RANKS.find(r=>r[0]>t),p=RANKS.filter(r=>r[0]<=t).pop()[0],un={Dispatcher:"new emergencies","Senior Dispatcher":"outskirts + lift rescue",Supervisor:"bike medic + crowd emergency","Chief Dispatcher":"top rank"};return n?`<small>Next: ${n[1]} (${un[n[1]]})</small><div class="bar" style="height:8px;background:#334155"><div style="height:8px;background:#f59e0b;width:${100*(t-p)/(n[0]-p)}%"></div></div>`:"<small>All ranks unlocked</small>"})()}<p><b>${rank()}</b> · career points ${save.total||0}<br><small>Badges: ${Object.keys(save.badges||{}).map(k=>"🏅 "+BADGES[k]).join(", ")||"none yet"}</small></p><button data-m="1">🗺 Map: ${save.blr?"Bangalore":"Classic"}</button><button data-trailer="1">▶ Watch trailer</button><button data-t="1">🎓 Tutorial</button><p><b>Pace</b><br>${[["slow","🐢 Slower"],["regular","⚡ Regular"]].map(([k,n])=>`<button data-p="${k}" class="${(save.pace||"slow")===k?"go":""}">${n}</button>`).join("")}</p><p><b>Station upgrades</b> (💰${save.money})</p>${UP.map(([k,n,p])=>{const max=k==="speed"||k==="base"?1:4,full=save.own[k]>=max;return`<button data-b="${k}" ${full||save.money<p?"disabled":""}>${n} ${full?"✔":"💰"+p}</button>`}).join("")}</div>`}
+function init(mode="career",level){const date=today(),L=mode==="daily"?3:mode==="career"?level||save.shift:1;s={mode,level:L,date,chapter:save.chapter||0,blr:mode!=="daily"&&!!save.blr,callR:mode==="daily"?seeded(date):null,envR:mode==="daily"?seeded(date+1):null,queue:mode==="story"?[...STORY[save.chapter||0].calls]:[],streak:0,bestStreak:0,floats:[],score:0,trust:100,time:mode==="quick"?60:mode==="story"?400:150,next:0,id:0,sel:0,calls:[],units:units(mode),jams:[],jamT:0,done:0,failed:0,wasted:0,times:[],errors:[],wx:mode==="tutorial"||mode==="story"?"clear":["clear","rain","heat"][(mode==="daily"?date:L-1)%3],beds:[[],[]],floods:[],later:[],paused:false,tutorial:mode==="tutorial",beat:0,pranks:0,fooled:0,advice:0,majorDone:false,majorLeft:0}}
+$("menu").onclick=e=>{const d=e.target.dataset;if(d.trailer)openTrailer(true);if(d.m){save.blr=!save.blr;store();menu($("menu").top)}if(d.t)begin("tutorial");if(d.p){save.pace=d.p;store();const top=$("menu").top;menu(top)}if(d.b){const [k,,p]=UP.find(u=>u[0]===d.b);if(save.money>=p&&save.own[k]<(k==="speed"||k==="base"?1:4)){save.money-=p;save.own[k]++;store();init();draw();refresh();menu($("menu").top)}}
+if(d.start)begin("career");if(d.mode)begin(d.mode);if(d.again)begin(d.again,+d.level);if(d.share){const box=$("sharebox"),fail=()=>{box.select();msg("Select the text and copy it.")};try{navigator.clipboard.writeText($("menu").share).then(()=>msg("📋 Score copied!"),fail)}catch(e){fail()}}};
+function begin(mode,level){try{ac=ac||new AudioContext();ac.resume()}catch(e){}init(mode,level);screen("play");$("note").textContent="";$("quit").textContent="🏠 Home";$("quit").armed=false;on=true;$("menu").innerHTML="";$("pause").textContent="⏸";list();crew();clearInterval(t);t=setInterval(tick,mode==="daily"||mode==="quick"||save.pace==="regular"?100:200)}
+$("pause").onclick=()=>{if(!on)return;s.paused=!s.paused;if(!s.paused){$("quit").armed=false;$("quit").textContent="🏠 Home"}$("pause").textContent=s.paused?"▶️":"⏸";if(s.paused&&typeof speechSynthesis!=="undefined")speechSynthesis.cancel();msg(s.paused?"Paused":"Resumed")};
+$("crew").onclick=e=>{const i=e.target.dataset.r;if(i!==undefined&&on&&!s.paused&&s.units[i].state==="free"){s.units[i].state="rest";crew();refresh()}};
+// tap twice to leave, so a shift isn't lost by accident
+$("quit").onclick=()=>{const q=$("quit");if(on&&!q.armed){q.armed=true;if(!s.paused)$("pause").onclick();q.textContent="Tap again to quit shift";return}on=false;clearInterval(t);if(typeof speechSynthesis!=="undefined")speechSynthesis.cancel();init();$("tip").textContent="";$("panel").innerHTML="";$("list").innerHTML="";crew();$("note").textContent="";menu()};
+$("mute").onclick=()=>{mute=!mute;$("mute").textContent=mute?"🔇":"🔊";if(mute&&typeof speechSynthesis!=="undefined")speechSynthesis.cancel()};
+function sel(i){const c=s.calls.find(c=>c.id===i);if(!c)return;s.sel=i;say(c.open);panel();draw();$("side").scrollTop=0}
+$("list").onclick=e=>{if(e.target.dataset.c)sel(+e.target.dataset.c)};
+$("map").onclick=e=>{if(!on)return;const r=$("map").getBoundingClientRect(),x=(e.clientX-r.left)*500/r.width,y=(e.clientY-r.top)*400/r.height,c=s.calls.find(c=>c.asked.addr&&Math.hypot(c.x-x,c.y-y)<22);if(c)sel(c.id)};
+$("panel").onclick=e=>{const c=s.calls.find(c=>c.id===s.sel);if(!c||!on||s.paused)return;const {q,a,u:k,h}=e.target.dataset;
+if(q==="calm"){c.calm=false;msg("The caller is calmer now.");panel()}else if(q){c.asked[q]=1;say(q==="addr"?c.addr:c[q]);list()}
+if(a!==undefined){c.asked.adv=1;if(a==="0"){s.advice++;s.score+=50;c.left+=8;msg("👍 Good advice. +50, extra time")}else{s.score=Math.max(0,s.score-50);c.left-=8;msg("👎 Unsafe advice. -50, less time")}panel()}
+if(h&&!s.tutorial){if(c.prank)close(c,true,`✅ Prank spotted on #${c.id}`);else close(c,false,"You hung up on a real emergency")}
+const air=e.target.dataset.heli,kk=air?"med":k;if(kk&&c.asked.addr){const k=kk,u=s.units.filter(u=>!!u.heli===!!air&&u.k===k&&u.state==="free").sort((a,b)=>Math.hypot(a.x-c.x,a.y-c.y)-Math.hypot(b.x-c.x,b.y-c.y))[0];if(!u)return;
+const sent=s.units.filter(v=>v.job===c&&v.k===k&&(v.state==="going"||v.state==="scene")).length;u.state="going";u.job=c;u.path=route(u,c.x,c.y);c.sent++;siren();
+if(!c.need.includes(k)||sent>=(k==="fire"?c.trucks:1)){s.wasted++;s.streak=0;s.score=Math.max(0,s.score-30);msg(`⚠️ Extra or unneeded ${NAME[k]}. -30`)}else msg(`${ICON[k]} On the way to #${c.id}`);refresh()}};
+init();draw();refresh();menu();
+let vtimer;
+function closeTrailer(seen){const v=$("video");clearTimeout(vtimer);if(v.pause)v.pause();$("trailer").hidden=true;if(seen){save.trailerSeen=true;store()}}
+function openTrailer(byTap){const v=$("video");if(!v.play)return;if(typeof navigator!=="undefined"&&navigator.onLine===false){if(byTap)$("note").textContent="Connect to the internet to watch the trailer.";return}
+const fail=()=>{closeTrailer(false);$("note").textContent="The trailer couldn't load."};
+$("trailer").hidden=false;$("vplay").hidden=true;$("vsound").hidden=!!byTap;v.muted=!byTap;v.onended=()=>closeTrailer(true);v.onerror=fail;v.src="trailer.mp4";
+const blocked=()=>{if(!$("trailer").hidden&&!v.error)$("vplay").hidden=false};
+const p=v.play();if(p)p.catch(blocked);
+clearTimeout(vtimer);vtimer=setTimeout(()=>{if(v.readyState<3)fail()},10000)}
+$("vskip").onclick=()=>closeTrailer(true);
+$("vsound").onclick=()=>{const v=$("video");v.muted=false;v.currentTime=0;v.play().catch(()=>{});$("vsound").hidden=true};
+$("vplay").onclick=()=>{$("video").play().then(()=>$("vplay").hidden=true,()=>{})};
+if(!save.trailerSeen)openTrailer(false);
+</script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js")</script></body></html>
